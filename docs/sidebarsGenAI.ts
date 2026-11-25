@@ -572,6 +572,11 @@ const sidebarsGenAI: SidebarsConfig = {
                 },
                 {
                   type: 'doc',
+                  id: 'tracing/integrations/listing/llama-stack',
+                  label: 'Llama Stack',
+                },
+                {
+                  type: 'doc',
                   id: 'tracing/integrations/listing/openrouter',
                   label: 'OpenRouter',
                 },

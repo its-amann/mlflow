@@ -1,0 +1,94 @@
+---
+title: Tracing Llama Stack
+description: Send Llama Stack server traces to MLflow with OpenTelemetry and run an example using the native Llama Stack client.
+sidebar_label: Llama Stack
+---
+
+# Tracing Llama Stack
+
+[Llama Stack](https://github.com/llamastack/llama-stack) applications can send server-side traces to MLflow through [OpenTelemetry](../../opentelemetry/ingest.mdx). Instrument the Llama Stack server to capture requests from any client, including `llama-stack-client`.
+
+This guide uses Llama Stack **0.7.3**, Python **3.12+**, and MLflow **3.6+**. The upstream project is now called [OGX](https://github.com/ogx-ai/ogx); its newer releases have different installation and startup commands.
+
+## 1. Start MLflow
+
+Install MLflow and start a tracking server with a SQL backend. In one terminal, run:
+
+```bash
+pip install "mlflow>=3.6"
+mlflow server --backend-store-uri sqlite:///mlflow.db --host 127.0.0.1 --port 5000
+```
+
+In another terminal, create an experiment and save its ID:
+
+```bash
+export MLFLOW_TRACKING_URI=http://127.0.0.1:5000
+export MLFLOW_EXPERIMENT_ID=$(python -c "import mlflow; print(mlflow.set_experiment('Llama Stack').experiment_id)")
+```
+
+## 2. Instrument the Llama Stack server
+
+Use a Llama Stack configuration with a working inference provider and a registered model. Install the instrumentation in the **same Python environment as the Llama Stack server**:
+
+```bash
+pip install opentelemetry-distro opentelemetry-exporter-otlp-proto-http \
+  opentelemetry-instrumentation-fastapi \
+  "opentelemetry-instrumentation-openai-v2==2.4b0" "opentelemetry-util-genai==0.4b0"
+```
+
+The OpenAI instrumentation packages are pinned to a compatible pair. FastAPI instrumentation captures incoming server requests. OpenAI instrumentation adds model spans when the configured provider uses the OpenAI Python SDK. For other providers, install the corresponding OpenTelemetry instrumentation to capture their model calls.
+
+Configure the exporter in the terminal that will start Llama Stack:
+
+```bash
+export OTEL_SERVICE_NAME=llama-stack-server
+export OTEL_TRACES_EXPORTER=otlp
+export OTEL_EXPORTER_OTLP_TRACES_PROTOCOL=http/protobuf
+export OTEL_EXPORTER_OTLP_TRACES_ENDPOINT="${MLFLOW_TRACKING_URI}/v1/traces"
+export OTEL_EXPORTER_OTLP_TRACES_HEADERS="x-mlflow-experiment-id=${MLFLOW_EXPERIMENT_ID}"
+export OTEL_METRICS_EXPORTER=none
+export OTEL_LOGS_EXPORTER=none
+
+opentelemetry-instrument llama stack run /path/to/config.yaml
+```
+
+Replace `/path/to/config.yaml` with your Llama Stack configuration. These variables must be set **before the server starts**; setting them only in the client process does not instrument the server.
+
+MLflow accepts OTLP over **HTTP/protobuf**, not gRPC. Use the trace-specific endpoint ending in `/v1/traces`. The configuration above exports traces only; MLflow's trace ingestion endpoint does not accept metrics or logs. If you already export those signals elsewhere, keep their configuration separate.
+
+For authenticated tracking servers or workspace routing, see the [OTLP ingestion guide](../../opentelemetry/ingest.mdx).
+
+## 3. Make a request with the native client
+
+In a client terminal, install the client and choose a model registered in your Llama Stack server:
+
+```bash
+pip install "llama-stack-client==0.7.3"
+export LLAMA_STACK_BASE_URL=http://127.0.0.1:8321
+export LLAMA_STACK_MODEL="your-registered-model-id"
+```
+
+Save the following as `app.py` and run `python app.py`:
+
+```python
+import os
+
+from llama_stack_client import LlamaStackClient
+
+client = LlamaStackClient(base_url=os.environ["LLAMA_STACK_BASE_URL"])
+response = client.chat.completions.create(
+    model=os.environ["LLAMA_STACK_MODEL"],
+    messages=[{"role": "user", "content": "What is distributed tracing?"}],
+)
+print(response.choices[0].message.content)
+```
+
+Open [MLflow](http://127.0.0.1:5000), select the **Llama Stack** experiment, and open the **Traces** tab. Allow a few seconds for the OpenTelemetry batch exporter to send the spans. You should see the server request and any instrumented provider calls beneath it.
+
+The details available in a model span depend on the provider's instrumentation. Request and response content is not enabled by this setup; consult that instrumentation's content-capture settings if you need it.
+
+## Using the OpenAI client instead
+
+If your application uses `openai.OpenAI` against Llama Stack's OpenAI-compatible endpoint, you can instead use [MLflow's OpenAI integration](openai.mdx) with `mlflow.openai.autolog()`. This traces OpenAI SDK calls in the client process. It does **not** instrument `llama-stack-client` or capture the server's internal work.
+
+There is no `mlflow.llama_stack.autolog()` API. The server-side approach above uses Llama Stack's [OpenTelemetry support](https://github.com/llamastack/llama-stack/blob/v0.7.3/docs/docs/building_applications/telemetry.mdx).

@@ -514,6 +514,13 @@ const TRACING_INTEGRATIONS: TracingIntegration[] = [
   },
   // Gateways
   {
+    id: 'llama-stack',
+    name: 'Llama Stack',
+    logoPath: '/images/logos/opentelemetry-logo-only.png',
+    link: '/genai/tracing/integrations/listing/llama-stack',
+    category: 'Gateways',
+  },
+  {
     id: 'mlflow-ai-gateway',
     name: 'MLflow AI Gateway',
     logoPath: '/images/logos/mlflow-logo.svg',
