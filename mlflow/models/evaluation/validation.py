@@ -383,7 +383,8 @@ def _validate(
             )
 
         if (
-            metric_threshold.min_relative_change or metric_threshold.min_absolute_change
+            metric_threshold.min_relative_change is not None
+            or metric_threshold.min_absolute_change is not None
         ) and metric_name not in baseline_metrics:
             validation_result.missing_baseline = True
             continue

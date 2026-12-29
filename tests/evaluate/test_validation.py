@@ -353,7 +353,8 @@ def test_validation_value_threshold_should_pass(
 
 @pytest.mark.parametrize("baseline_metrics", [{}, {"other": 0.5}])
 @pytest.mark.parametrize(
-    "threshold_kwargs", [{"min_absolute_change": 0.1}, {"min_relative_change": 0.1}]
+    "threshold_kwargs",
+    [{"min_absolute_change": 0.1}, {"min_relative_change": 0.1}, {"min_relative_change": 0.0}],
 )
 def test_validation_model_comparison_missing_baseline_metric(baseline_metrics, threshold_kwargs):
     with pytest.raises(
